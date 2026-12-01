@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, use } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { 
   Heart, 
@@ -18,19 +17,13 @@ import {
   Sparkles,
   Eye,
   ArrowRight,
-  User,
-  CheckCircle2,
   ShoppingBag,
-  X,
-  Loader2
+  ShoppingCart
 } from "lucide-react";
 import { useProducts } from "../../../context/ProductsContext";
 import { useWishlist } from "../../../context/WishlistContext";
-import { useAuth } from "../../../context/AuthContext";
-import { useOrders } from "../../../context/OrdersContext";
 import { getActiveDiscount } from "../../../utils/discount";
 import CountdownTimer from "../../../components/CountdownTimer";
-import { Order } from "../../../supabase";
 
 interface ProductPageProps {
   params: Promise<{ id: string }>;
@@ -40,7 +33,6 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
   const { id: rawId } = use(params);
   const { products, isLoading } = useProducts();
   const { toggleWishlist, isInWishlist } = useWishlist();
-  const { user } = useAuth();
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string>("");
 
@@ -54,13 +46,13 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
     p.id.toLowerCase() === decodedId.toLowerCase()
   );
 
-  useEffect(() => {
-    if (product?.colors && product.colors.length > 0) {
-      setSelectedColor(product.colors[0]);
-    } else {
-      setSelectedColor("");
-    }
-  }, [product]);
+  // Derive active color safely without setState inside an effect
+  const activeColor =
+    product?.colors && product.colors.length > 0
+      ? product.colors.includes(selectedColor)
+        ? selectedColor
+        : product.colors[0]
+      : "";
 
   if (isLoading) {
     return (
@@ -90,6 +82,9 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
 
   const isHandWatch = product.category === "hand-watches";
   const favorite = isInWishlist(product.id);
+  const discountInfo = getActiveDiscount(product);
+  const specEntries = Object.entries(product.specs || {});
+  const hasSpecsOrColors = (product.colors && product.colors.length > 0) || specEntries.length > 0;
 
   // Extract gallery images (up to 5)
   const galleryImages = (product.images && product.images.length > 0)
@@ -106,6 +101,97 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
     const text = encodeURIComponent(`Hi Saleem Watch Center, I am highly interested in purchasing the "${productName}"${colorSpec} from swc.com. Please share availability details!`);
     return `https://wa.me/923212200321?text=${text}`;
   };
+
+  // Shared details block: placed under gallery on desktop (lg) and below description on mobile
+  const specsAndBadgesSection = (
+    <div className="space-y-6">
+      {/* Luxury badges check */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-y border-gray-900 py-5 text-xs text-gray-400">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-gold-500 flex-shrink-0" />
+          <span>100% Genuine Caliber</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Award className="w-5 h-5 text-gold-500 flex-shrink-0" />
+          <span>SWC Official Warranty</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Truck className="w-5 h-5 text-gold-500 flex-shrink-0" />
+          <span>Secure Shipping Insured</span>
+        </div>
+      </div>
+
+      {/* Technical Specifications Table */}
+      {hasSpecsOrColors && (
+        <div className="space-y-3">
+          <h3 className="text-xs font-extrabold text-white uppercase tracking-widest border-b border-gray-900 pb-2 flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-gold-500" />
+            Technical Specifications
+          </h3>
+          <div className="border border-gold-500/10 divide-y divide-gray-900">
+            {product.colors && product.colors.length > 0 && (
+              <div className="grid grid-cols-2 p-3 text-xs bg-luxury-charcoal/20 gap-2">
+                <span className="text-gray-500 font-light">Available Colours</span>
+                <span className="text-gold-400 font-medium text-right">{product.colors.join(", ")}</span>
+              </div>
+            )}
+            {specEntries.map(([specKey, specVal]) => (
+              <div key={specKey} className="grid grid-cols-2 p-3 text-xs bg-luxury-charcoal/20 gap-2">
+                <span className="text-gray-500 font-light">{specKey}</span>
+                <span className="text-gray-300 font-medium text-right">{specVal}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Customer Reviews Section
+  const customerReviewsSection =
+    product.customerReviews && product.customerReviews.length > 0 ? (
+      <div className="pt-4 space-y-6">
+        <div className="text-left space-y-1 border-b border-gray-900 pb-2">
+          <p className="text-gold-500 text-[10px] tracking-widest uppercase font-semibold">Client Endorsements</p>
+          <h2 className="font-serif text-xl font-bold">Customer Reviews</h2>
+        </div>
+        <div className="flex flex-col gap-4">
+          {product.customerReviews.map((review) => (
+            <div key={review.id} className="glass-panel p-5 text-left flex flex-col space-y-3 relative">
+              <div className="flex justify-between items-start">
+                <div>
+                  <h4 className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                    {review.name}
+                    {review.verified && (
+                      <span className="bg-gold-500/20 text-gold-400 text-[8px] px-1.5 py-0.5 rounded border border-gold-500/30">
+                        Verified
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-[9px] text-gray-500">{review.date}</p>
+                </div>
+                <div className="flex text-gold-500">
+                  {[...Array(5)].map((_, i) => (
+                    <Star key={i} className={`w-3 h-3 ${i < review.rating ? "fill-gold-500" : "text-gray-700"}`} />
+                  ))}
+                </div>
+              </div>
+              {review.title && <h5 className="font-serif font-bold text-gold-400 text-xs">{review.title}</h5>}
+              <p className="text-gray-300 text-xs italic leading-relaxed">&quot;{review.text}&quot;</p>
+              {review.images && review.images.length > 0 && (
+                <div className="flex gap-2 pt-2 mt-auto">
+                  {review.images.map((img, idx) => (
+                    <div key={idx} className="relative w-10 h-10 border border-gold-500/20 rounded overflow-hidden">
+                      <Image src={img} alt="Review image" fill className="object-cover" sizes="40px" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className="min-h-screen bg-transparent text-white font-sans py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-12 text-left">
@@ -134,10 +220,10 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
       </div>
 
       {/* Product Details Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
         
-        {/* Left Image & Thumbnail Gallery Column */}
-        <div className="lg:col-span-6 space-y-4">
+        {/* Left Image, Thumbnail Gallery & Desktop Details Column */}
+        <div className="lg:col-span-6 space-y-6">
           
           {/* Main Large Image Display */}
           <div className="relative h-[320px] sm:h-[480px] lg:h-[550px] w-full bg-black border border-gold-500/15 overflow-hidden flex items-center justify-center group shadow-2xl rounded-sm">
@@ -151,13 +237,13 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
               sizes="(max-width: 1024px) 100vw, 800px"
             />
             {/* Discount Badge */}
-            {getActiveDiscount(product).hasDiscount && (
+            {discountInfo.hasDiscount && (
               <span className="absolute top-4 left-4 bg-gradient-to-r from-red-600 to-amber-600 text-white text-xs font-black tracking-wider uppercase px-3.5 py-1.5 z-10 shadow-xl rounded-sm border border-red-400/40">
-                {getActiveDiscount(product).discountText || `${Math.round(((product.originalPrice! - product.price) / product.originalPrice!) * 100)}% OFF`}
+                {discountInfo.discountText || `${Math.round(((product.originalPrice! - product.price) / product.originalPrice!) * 100)}% OFF`}
               </span>
             )}
             {product.tag && (
-              <span className={`absolute top-4 ${getActiveDiscount(product).hasDiscount ? "left-28 sm:left-32" : "left-4"} bg-gold-600 text-black text-[9px] font-black tracking-widest uppercase px-3 py-1.5 z-10 shadow-lg`}>
+              <span className={`absolute top-4 ${discountInfo.hasDiscount ? "left-28 sm:left-32" : "left-4"} bg-gold-600 text-black text-[9px] font-black tracking-widest uppercase px-3 py-1.5 z-10 shadow-lg`}>
                 {product.tag}
               </span>
             )}
@@ -167,7 +253,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
               </span>
             )}
             
-            {getActiveDiscount(product).hasDiscount && product.discountExpiresAt && (
+            {discountInfo.hasDiscount && product.discountExpiresAt && (
               <div className="absolute top-4 right-4 z-20 pointer-events-none transform scale-90 origin-top-right">
                 <CountdownTimer expiresAt={product.discountExpiresAt} />
               </div>
@@ -246,51 +332,15 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
             </div>
           )}
 
-
-          {/* Customer Reviews Section */}
-          {product.customerReviews && product.customerReviews.length > 0 && (
-            <div className="pt-8 space-y-6">
-              <div className="text-left space-y-1 border-b border-gray-900 pb-2">
-                 <p className="text-gold-500 text-[10px] tracking-widest uppercase font-semibold">Client Endorsements</p>
-                 <h2 className="font-serif text-xl font-bold">Customer Reviews</h2>
-              </div>
-              <div className="flex flex-col gap-4">
-                {product.customerReviews.map((review) => (
-                  <div key={review.id} className="glass-panel p-5 text-left flex flex-col space-y-3 relative">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h4 className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
-                          {review.name}
-                          {review.verified && <span className="bg-gold-500/20 text-gold-400 text-[8px] px-1.5 py-0.5 rounded border border-gold-500/30">Verified</span>}
-                        </h4>
-                        <p className="text-[9px] text-gray-500">{review.date}</p>
-                      </div>
-                      <div className="flex text-gold-500">
-                        {[...Array(5)].map((_, i) => (
-                          <Star key={i} className={`w-3 h-3 ${i < review.rating ? 'fill-gold-500' : 'text-gray-700'}`} />
-                        ))}
-                      </div>
-                    </div>
-                    {review.title && <h5 className="font-serif font-bold text-gold-400 text-xs">{review.title}</h5>}
-                    <p className="text-gray-300 text-xs italic leading-relaxed">&quot;{review.text}&quot;</p>
-                    {review.images && review.images.length > 0 && (
-                      <div className="flex gap-2 pt-2 mt-auto">
-                        {review.images.map((img, idx) => (
-                          <div key={idx} className="relative w-10 h-10 border border-gold-500/20 rounded overflow-hidden">
-                            <Image src={img} alt="Review image" fill className="object-cover" sizes="40px" />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* Desktop Only: Fill left-column area under gallery with Badges, Specs & Reviews */}
+          <div className="hidden lg:block space-y-6 pt-2">
+            {specsAndBadgesSection}
+            {customerReviewsSection}
+          </div>
         </div>
 
-        {/* Right Details Column */}
-        <div className="lg:col-span-6 space-y-8">
+        {/* Right Details & Actions Column */}
+        <div className="lg:col-span-6 space-y-6">
           
           {/* Header Metadata */}
           <div className="space-y-3">
@@ -322,25 +372,25 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
             <div className="flex flex-col space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-gray-500 uppercase tracking-widest">
-                  {getActiveDiscount(product).hasDiscount && product.originalPrice && product.originalPrice > product.price ? "Promotional Sale Price" : "Premium Price"}
+                  {discountInfo.hasDiscount && product.originalPrice && product.originalPrice > product.price ? "Promotional Sale Price" : "Premium Price"}
                 </span>
-                {getActiveDiscount(product).hasDiscount && (
+                {discountInfo.hasDiscount && (
                   <span className="bg-red-500/20 text-red-400 border border-red-500/40 text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">
-                    {getActiveDiscount(product).discountText || `${Math.round(((product.originalPrice! - product.price) / product.originalPrice!) * 100)}% OFF`}
+                    {discountInfo.discountText || `${Math.round(((product.originalPrice! - product.price) / product.originalPrice!) * 100)}% OFF`}
                   </span>
                 )}
               </div>
               <div className="flex items-baseline gap-3">
                 <span className="font-serif text-3xl sm:text-4xl font-extrabold text-gold-400">
-                  Rs. {getActiveDiscount(product).price.toLocaleString()}
+                  Rs. {discountInfo.price.toLocaleString()}
                 </span>
-                {getActiveDiscount(product).hasDiscount && product.originalPrice && product.originalPrice > product.price && (
+                {discountInfo.hasDiscount && product.originalPrice && product.originalPrice > product.price && (
                   <span className="text-gray-500 line-through text-lg font-mono">
                     Rs. {product.originalPrice.toLocaleString()}
                   </span>
                 )}
               </div>
-              {getActiveDiscount(product).hasDiscount && product.originalPrice && product.originalPrice > product.price && (
+              {discountInfo.hasDiscount && product.originalPrice && product.originalPrice > product.price && (
                 <p className="text-xs text-green-400 font-semibold flex items-center gap-1 pt-0.5">
                   <span>⚡ Special Savings:</span>
                   <span>Rs. {(product.originalPrice - product.price).toLocaleString()} ({Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}% discount)</span>
@@ -348,29 +398,51 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
               )}
             </div>
             
-            {getActiveDiscount(product).isTimerActive && getActiveDiscount(product).expiresAt && (
+            {discountInfo.isTimerActive && discountInfo.expiresAt && (
               <div className="pt-2 sm:pt-0 sm:ml-auto">
                 <CountdownTimer 
-                  expiresAt={getActiveDiscount(product).expiresAt!} 
+                  expiresAt={discountInfo.expiresAt} 
                   onExpire={() => window.location.reload()} 
                 />
               </div>
             )}
-            
-            {/* Wishlist Button */}
-            <button 
-              onClick={() => toggleWishlist(product.id)}
-              className={`inline-flex items-center justify-center gap-2 border px-5 py-3 text-xs font-bold uppercase tracking-widest transition-all ${favorite ? "bg-gold-500/10 border-gold-500 text-gold-500" : "border-gray-800 text-gray-400 hover:border-gold-500/50 hover:text-gold-400"}`}
-            >
-              <Heart className={`w-4 h-4 ${favorite ? "fill-gold-500" : ""}`} />
-              {favorite ? "Saved in Wishlist" : "Add to Wishlist"}
-            </button>
           </div>
 
-          {/* Description */}
-          <p className="text-gray-300 text-sm sm:text-base leading-relaxed font-light">
-            {product.description}
-          </p>
+          {/* Purchase Actions — Order Now first, Inquire on WhatsApp second, Add to Cart third */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link 
+                href={`/checkout?productId=${encodeURIComponent(product.id)}&color=${encodeURIComponent(activeColor)}&qty=1`}
+                className="flex-1 gold-gradient-bg text-black font-extrabold text-xs tracking-widest uppercase py-4 px-6 text-center flex items-center justify-center gap-2 hover:opacity-90 transition-all cursor-pointer shadow-[0_4px_25px_rgba(212,175,55,0.3)]"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                Order Now
+              </Link>
+              <a 
+                href={getWhatsAppLink(product.name, activeColor)}
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="flex-1 border border-gold-500 text-gold-500 hover:bg-gold-500 hover:text-black transition-all py-4 px-6 text-xs font-extrabold uppercase tracking-widest text-center flex items-center justify-center gap-2 shadow-[0_4px_15px_rgba(212,175,55,0.12)] hover:shadow-[0_4px_25px_rgba(212,175,55,0.35)]"
+              >
+                <MessageSquare className="w-4 h-4" />
+                Inquire on WhatsApp
+              </a>
+            </div>
+
+            {/* Add to Cart Button */}
+            <button 
+              type="button"
+              onClick={() => toggleWishlist(product.id)}
+              className={`w-full inline-flex items-center justify-center gap-2 border px-5 py-3 text-xs font-bold uppercase tracking-widest transition-all cursor-pointer ${
+                favorite 
+                  ? "bg-gold-500/15 border-gold-500 text-gold-400" 
+                  : "border-gray-800 text-gray-300 hover:border-gold-500/50 hover:text-gold-400 bg-black/40"
+              }`}
+            >
+              <ShoppingCart className={`w-4 h-4 ${favorite ? "text-gold-400" : ""}`} />
+              {favorite ? "Added to Cart" : "Add to Cart"}
+            </button>
+          </div>
 
           {/* Color Variation Selector if available */}
           {product.colors && product.colors.length > 0 && (
@@ -380,15 +452,15 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                   <Sparkles className="w-3.5 h-3.5 text-gold-500" />
                   Available Watch Colours
                 </span>
-                {selectedColor && (
+                {activeColor && (
                   <span className="text-xs text-gold-400 font-semibold font-mono">
-                    Selected: <span className="text-white">{selectedColor}</span>
+                    Selected: <span className="text-white">{activeColor}</span>
                   </span>
                 )}
               </div>
               <div className="flex flex-wrap gap-2.5">
                 {product.colors.map((colorName) => {
-                  const isSelected = selectedColor.toLowerCase() === colorName.toLowerCase();
+                  const isSelected = activeColor.toLowerCase() === colorName.toLowerCase();
                   return (
                     <button
                       key={colorName}
@@ -423,62 +495,15 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
             </div>
           )}
 
-          {/* Luxury badges check */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-b border-gray-900 pb-6 text-xs text-gray-400">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-gold-500 flex-shrink-0" />
-              <span>100% Genuine Caliber</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Award className="w-5 h-5 text-gold-500 flex-shrink-0" />
-              <span>SWC Official Warranty</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Truck className="w-5 h-5 text-gold-500 flex-shrink-0" />
-              <span>Secure Shipping Insured</span>
-            </div>
-          </div>
+          {/* Description */}
+          <p className="text-gray-300 text-sm sm:text-base leading-relaxed font-light">
+            {product.description}
+          </p>
 
-          {/* Technical Specifications Table */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-extrabold text-white uppercase tracking-widest border-b border-gray-900 pb-2 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-gold-500" />
-              Technical Specifications
-            </h3>
-            <div className="border border-gold-500/10 divide-y divide-gray-900">
-              {product.colors && product.colors.length > 0 && (
-                <div className="grid grid-cols-2 p-3 text-xs bg-luxury-charcoal/20">
-                  <span className="text-gray-500 font-light">Available Colours</span>
-                  <span className="text-gold-400 font-medium text-right">{product.colors.join(", ")}</span>
-                </div>
-              )}
-              {Object.entries(product.specs).map(([specKey, specVal]) => (
-                <div key={specKey} className="grid grid-cols-2 p-3 text-xs bg-luxury-charcoal/20">
-                  <span className="text-gray-500 font-light">{specKey}</span>
-                  <span className="text-gray-300 font-medium text-right">{specVal}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Purchase Actions */}
-          <div className="flex flex-col sm:flex-row gap-4 pt-4">
-            <a 
-              href={getWhatsAppLink(product.name, selectedColor)}
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="flex-grow gold-gradient-bg text-black font-extrabold text-xs tracking-widest uppercase py-4 text-center flex items-center justify-center gap-2 hover:opacity-90 shadow-[0_4px_25px_rgba(212,175,55,0.25)]"
-            >
-              <MessageSquare className="w-4 h-4 fill-black" />
-              Inquire on WhatsApp
-            </a>
-            <Link 
-              href={`/checkout?productId=${encodeURIComponent(product.id)}&color=${encodeURIComponent(selectedColor || '')}&qty=1`}
-              className="border border-gold-500 text-gold-500 hover:bg-gold-500 hover:text-black transition-all px-8 py-4 text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer shadow-[0_4px_15px_rgba(212,175,55,0.15)] hover:shadow-[0_4px_25px_rgba(212,175,55,0.4)]"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              Order Now
-            </Link>
+          {/* Mobile Only: Badges, Technical Specs & Customer Reviews after Description */}
+          <div className="lg:hidden space-y-6 pt-2">
+            {specsAndBadgesSection}
+            {customerReviewsSection}
           </div>
 
         </div>
@@ -496,20 +521,21 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
             {relatedProducts.map((relProduct) => {
               const relFavorite = isInWishlist(relProduct.id);
+              const relDiscount = getActiveDiscount(relProduct);
               return (
                 <div 
                   key={relProduct.id}
                   className="glass-panel glass-panel-hover overflow-hidden flex flex-col group relative"
                 >
                   {/* Discount Badge */}
-                  {getActiveDiscount(relProduct).hasDiscount && (
+                  {relDiscount.hasDiscount && (
                     <div className="absolute top-4 left-4 z-20 flex flex-col gap-1.5 items-start">
                       <span className="bg-gradient-to-r from-red-600 to-amber-600 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-sm shadow-md border border-red-400/30">
-                        {getActiveDiscount(relProduct).discountText || `${Math.round(((relProduct.originalPrice! - relProduct.price) / relProduct.originalPrice!) * 100)}% OFF`}
+                        {relDiscount.discountText || `${Math.round(((relProduct.originalPrice! - relProduct.price) / relProduct.originalPrice!) * 100)}% OFF`}
                       </span>
-                      {getActiveDiscount(relProduct).isTimerActive && getActiveDiscount(relProduct).expiresAt && (
+                      {relDiscount.isTimerActive && relDiscount.expiresAt && (
                         <CountdownTimer 
-                          expiresAt={getActiveDiscount(relProduct).expiresAt!} 
+                          expiresAt={relDiscount.expiresAt} 
                           onExpire={() => window.location.reload()} 
                         />
                       )}
@@ -519,7 +545,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                   <button 
                     onClick={(e) => { e.preventDefault(); toggleWishlist(relProduct.id); }}
                     className="absolute top-4 right-4 z-20 p-2 rounded-full bg-black/60 border border-gold-500/20 text-gold-500 shadow-sm"
-                    aria-label="Add to Wishlist"
+                    aria-label="Add to Cart"
                   >
                     <Heart className={`w-3.5 h-3.5 ${relFavorite ? "fill-gold-500" : ""}`} />
                   </button>
@@ -548,9 +574,9 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                       </h4>
                       <div className="flex items-baseline gap-2 pt-0.5">
                         <span className="text-gold-400 text-sm font-serif font-bold">
-                          Rs. {getActiveDiscount(relProduct).price.toLocaleString()}
+                          Rs. {relDiscount.price.toLocaleString()}
                         </span>
-                        {getActiveDiscount(relProduct).hasDiscount && relProduct.originalPrice && relProduct.originalPrice > relProduct.price && (
+                        {relDiscount.hasDiscount && relProduct.originalPrice && relProduct.originalPrice > relProduct.price && (
                           <span className="text-gray-500 line-through text-xs font-mono">
                             Rs. {relProduct.originalPrice.toLocaleString()}
                           </span>
