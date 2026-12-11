@@ -80,17 +80,26 @@ export async function fetchSupabaseProducts(): Promise<Product[] | null> {
   }
 }
 
+export interface SupabaseMutationResult {
+  success: boolean;
+  error?: string;
+}
+
 // Helpers for CRUD in Supabase
-export async function upsertSupabaseProduct(product: Product): Promise<boolean> {
-  if (!supabase) return false;
+export async function upsertSupabaseProduct(product: Product): Promise<SupabaseMutationResult> {
+  if (!supabase) return { success: false, error: "Supabase client is not configured." };
   try {
+    const cleanPrice = Number.isFinite(Number(product.price)) ? Math.round(Number(product.price)) : 0;
+    const cleanRating = Number.isFinite(Number(product.rating)) ? Number(product.rating) : 5;
+    const cleanReviews = Number.isFinite(Number(product.reviews)) ? Math.round(Number(product.reviews)) : 0;
+
     const payload = {
       id: product.id,
       name: product.name,
       category: product.category,
-      price: product.price,
-      rating: product.rating,
-      reviews: product.reviews,
+      price: cleanPrice,
+      rating: cleanRating,
+      reviews: cleanReviews,
       image: product.image,
       description: product.description,
       specs: { 
@@ -111,7 +120,7 @@ export async function upsertSupabaseProduct(product: Product): Promise<boolean> 
 
     const { error } = await supabase
       .from("products")
-      .upsert(payload);
+      .upsert(payload, { onConflict: "id" });
       
     if (error) {
       console.error("Supabase upsert error for product", product.id, {
@@ -120,32 +129,42 @@ export async function upsertSupabaseProduct(product: Product): Promise<boolean> 
         details: error.details,
         hint: error.hint
       });
-      return false;
+      return { success: false, error: error.message || "Database upsert rejected." };
     }
-    return true;
+    return { success: true };
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Unexpected error upserting to Supabase.";
     console.error("Unexpected error upserting to Supabase:", err);
-    return false;
+    return { success: false, error: message };
   }
 }
 
-export async function upsertMultipleSupabaseProducts(products: Product[]): Promise<boolean> {
-  if (!supabase || products.length === 0) return false;
+export async function upsertMultipleSupabaseProducts(products: Product[]): Promise<SupabaseMutationResult> {
+  if (!supabase) return { success: false, error: "Supabase client is not configured." };
+  if (products.length === 0) return { success: true };
   try {
-    // Upsert products in parallel individual requests to avoid Postgres payload size and statement timeouts
-    const results = await Promise.all(
-      products.map(product => upsertSupabaseProduct(product))
-    );
-    const hasFailure = results.some(success => !success);
-    return !hasFailure;
+    // Upsert in small batches of 2 to avoid browser connection exhaustion and Postgres statement timeouts on large base64 payloads
+    const BATCH_SIZE = 2;
+    for (let i = 0; i < products.length; i += BATCH_SIZE) {
+      const batch = products.slice(i, i + BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map(product => upsertSupabaseProduct(product))
+      );
+      const failed = results.find(r => !r.success);
+      if (failed) {
+        return { success: false, error: failed.error || "Failed to sync one or more products to Supabase." };
+      }
+    }
+    return { success: true };
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Unexpected error in bulk upsert.";
     console.error("Unexpected error in bulk upsert:", err);
-    return false;
+    return { success: false, error: message };
   }
 }
 
-export async function deleteSupabaseProduct(id: string): Promise<boolean> {
-  if (!supabase) return false;
+export async function deleteSupabaseProduct(id: string): Promise<SupabaseMutationResult> {
+  if (!supabase) return { success: false, error: "Supabase client is not configured." };
   try {
     const { error } = await supabase
       .from("products")
@@ -159,12 +178,13 @@ export async function deleteSupabaseProduct(id: string): Promise<boolean> {
         details: error.details,
         hint: error.hint
       });
-      return false;
+      return { success: false, error: error.message || "Database delete rejected." };
     }
-    return true;
+    return { success: true };
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Unexpected error deleting from Supabase.";
     console.error("Unexpected error deleting from Supabase:", err);
-    return false;
+    return { success: false, error: message };
   }
 }
 

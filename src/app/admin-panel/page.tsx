@@ -1370,7 +1370,7 @@ export default function AdminPanelPage() {
                     </div>
                     
                     <div className="flex gap-2">
-                      <Link href={`/admin-panel/product?action=edit&id=${p.id}`} className="p-2 border border-gold-500/20 text-gold-400 hover:bg-gold-500 hover:text-black transition-colors rounded cursor-pointer inline-flex items-center justify-center" title="Edit Timepiece">
+                      <Link href={`/admin-panel/product?action=edit&id=${encodeURIComponent(p.id)}`} className="p-2 border border-gold-500/20 text-gold-400 hover:bg-gold-500 hover:text-black transition-colors rounded cursor-pointer inline-flex items-center justify-center" title="Edit Timepiece">
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                       <button
@@ -1568,7 +1568,7 @@ export default function AdminPanelPage() {
                     </div>
                     
                     <div className="flex gap-2">
-                      <Link href={`/admin-panel/product?action=edit&id=${p.id}`} className="p-2 border border-gold-500/20 text-gold-400 hover:bg-gold-500 hover:text-black transition-colors rounded cursor-pointer inline-flex items-center justify-center" title="Edit Timepiece">
+                      <Link href={`/admin-panel/product?action=edit&id=${encodeURIComponent(p.id)}`} className="p-2 border border-gold-500/20 text-gold-400 hover:bg-gold-500 hover:text-black transition-colors rounded cursor-pointer inline-flex items-center justify-center" title="Edit Timepiece">
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                       <button

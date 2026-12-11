@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { Product } from "../data";
 import { setIndexedDBCache, getIndexedDBCache } from "../utils/indexedDB";
 import { 
@@ -44,7 +44,12 @@ const LOCAL_STORAGE_KEY = "swc_products_catalog_cache_v3";
 function saveToLocalStorage(data: Product[]) {
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
-  } catch {}
+  } catch {
+    // Catalog exceeds ~5MB localStorage quota; clear any stale snapshot so IndexedDB + Supabase remain authoritative
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+    } catch {}
+  }
 }
 
 function loadFromLocalStorage(): Product[] | null {
@@ -58,15 +63,22 @@ function loadFromLocalStorage(): Product[] | null {
   return null;
 }
 
-let initialCachedProducts: Product[] = [];
-let hasInitialCache = false;
+const initialCachedProducts: Product[] = [];
 
 export function ProductsProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>(initialCachedProducts);
   const [isLoading, setIsLoading] = useState(true);
   const isSupabaseConnected = !!supabase;
+  const mutationVersionRef = useRef(0);
 
-  // 1. Instant 0ms hydration from localStorage on client mount
+  const persistCache = useCallback(async (data: Product[]) => {
+    saveToLocalStorage(data);
+    try {
+      await setIndexedDBCache("swc_products_catalog_cache_v3", data);
+    } catch {}
+  }, []);
+
+  // 1. Instant 0ms hydration from localStorage on client mount (when catalog fits)
   useEffect(() => {
     const local = loadFromLocalStorage();
     if (local) {
@@ -80,31 +92,29 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
       const dbProducts = await fetchSupabaseProducts();
       if (dbProducts !== null) {
         setProducts(dbProducts);
-        saveToLocalStorage(dbProducts);
-        try {
-          await setIndexedDBCache("swc_products_catalog_cache_v3", dbProducts);
-        } catch {}
+        await persistCache(dbProducts);
         return;
       }
     }
-  }, [isSupabaseConnected]);
+  }, [isSupabaseConnected, persistCache]);
 
-  // Load products on mount with async IndexedDB caching + background Supabase fetch
+  // Load products on mount with async IndexedDB caching + authoritative Supabase fetch
   useEffect(() => {
     let isMounted = true;
+    const startVersion = mutationVersionRef.current;
 
-    // Safety timeout: never leave isLoading = true for more than 2.5s
+    // Safety fallback timeout in case network hangs completely
     const timeoutId = setTimeout(() => {
       if (isMounted) setIsLoading(false);
-    }, 2500);
+    }, 20000);
 
     async function load() {
-      // Fast Cache Hydration from IndexedDB if localStorage was empty
+      // Fast Cache Hydration from IndexedDB
       let hasCache = false;
       try {
         const cached = await getIndexedDBCache("swc_products_catalog_cache_v3");
         if (cached && Array.isArray(cached) && cached.length > 0) {
-          if (isMounted) {
+          if (isMounted && mutationVersionRef.current === startVersion) {
             setProducts(cached);
             setIsLoading(false);
             hasCache = true;
@@ -115,15 +125,14 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
         console.warn("Failed to read cache", err);
       }
 
-      // Fetch fresh data from Supabase in background
+      // Fetch fresh authoritative data from Supabase
       if (isSupabaseConnected) {
         try {
           const dbProducts = await fetchSupabaseProducts();
-          if (dbProducts !== null && isMounted) {
+          if (dbProducts !== null && isMounted && mutationVersionRef.current === startVersion) {
             setProducts(dbProducts);
             setIsLoading(false);
-            saveToLocalStorage(dbProducts);
-            await setIndexedDBCache("swc_products_catalog_cache_v3", dbProducts);
+            await persistCache(dbProducts);
             return;
           }
         } catch (err) {
@@ -142,9 +151,12 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
       isMounted = false;
       clearTimeout(timeoutId);
     };
-  }, [isSupabaseConnected]);
+  }, [isSupabaseConnected, persistCache]);
 
   const addProduct = async (newProduct: Product) => {
+    mutationVersionRef.current += 1;
+    const prevOrderById = new Map(products.map(p => [p.id, p.sortOrder]));
+
     const targetGroupKey = getProductGroupKey(newProduct);
     const existingInGroup = getGroupSortedProducts(products, targetGroupKey);
     const maxPos = existingInGroup.length + 1;
@@ -168,33 +180,26 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
     const otherProducts = products.filter(p => getProductGroupKey(p) !== targetGroupKey);
     const nextAllProducts = [...otherProducts, ...updatedGroup];
 
-    // Optimistic local state update + cache
-    setProducts(nextAllProducts);
-    saveToLocalStorage(nextAllProducts);
-    try {
-      setIndexedDBCache("swc_products_catalog_cache_v3", nextAllProducts);
-    } catch {}
+    // Only sync the new product plus items whose sortOrder actually changed
+    const productsToSync = updatedGroup.filter(
+      item => item.id === newProduct.id || prevOrderById.get(item.id) !== item.sortOrder
+    );
 
     if (isSupabaseConnected) {
-      // Run sync in background to make adding products instantly fast
-      upsertMultipleSupabaseProducts(updatedGroup).then(success => {
-        if (!success) {
-          console.error("Failed to save product to Supabase in background sync.");
-        } else {
-          fetchSupabaseProducts().then(async (dbProducts) => {
-            if (dbProducts !== null) {
-              setProducts(dbProducts);
-              try {
-                await setIndexedDBCache("swc_products_catalog_cache_v3", dbProducts);
-              } catch {}
-            }
-          });
-        }
-      });
+      const result = await upsertMultipleSupabaseProducts(productsToSync);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to save product to Supabase database. Please try again.");
+      }
     }
+
+    setProducts(nextAllProducts);
+    await persistCache(nextAllProducts);
   };
 
   const updateProduct = async (updatedProduct: Product) => {
+    mutationVersionRef.current += 1;
+    const prevOrderById = new Map(products.map(p => [p.id, p.sortOrder]));
+
     const oldProduct = products.find(p => p.id === updatedProduct.id);
     const oldGroupKey = oldProduct ? getProductGroupKey(oldProduct) : getProductGroupKey(updatedProduct);
     const newGroupKey = getProductGroupKey(updatedProduct);
@@ -249,33 +254,26 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
       nextAllProducts = [...otherProducts, ...updatedOldGroup, ...updatedNewGroup];
     }
 
-    // Optimistic local state update + cache
-    setProducts(nextAllProducts);
-    saveToLocalStorage(nextAllProducts);
-    try {
-      setIndexedDBCache("swc_products_catalog_cache_v3", nextAllProducts);
-    } catch {}
+    // Only sync the updated product plus any items whose sortOrder actually shifted
+    const productsToSync = allAffectedProductsToSave.filter(
+      item => item.id === updatedProduct.id || prevOrderById.get(item.id) !== item.sortOrder
+    );
 
     if (isSupabaseConnected) {
-      // Run sync in background to make updating products instantly fast
-      upsertMultipleSupabaseProducts(allAffectedProductsToSave).then(success => {
-        if (!success) {
-          console.error("Failed to update product in Supabase in background sync.");
-        } else {
-          fetchSupabaseProducts().then(async (dbProducts) => {
-            if (dbProducts !== null) {
-              setProducts(dbProducts);
-              try {
-                await setIndexedDBCache("swc_products_catalog_cache_v3", dbProducts);
-              } catch {}
-            }
-          });
-        }
-      });
+      const result = await upsertMultipleSupabaseProducts(productsToSync);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to update product in Supabase database. Please try again.");
+      }
     }
+
+    setProducts(nextAllProducts);
+    await persistCache(nextAllProducts);
   };
 
   const deleteProduct = async (id: string) => {
+    mutationVersionRef.current += 1;
+    const prevOrderById = new Map(products.map(p => [p.id, p.sortOrder]));
+
     const toDelete = products.find(p => p.id === id);
     let updatedGroup: Product[] = [];
 
@@ -297,30 +295,25 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
       nextAllProducts = products.filter(p => p.id !== id);
     }
 
-    // Optimistic local state update + cache
-    setProducts(nextAllProducts);
-    saveToLocalStorage(nextAllProducts);
-    try {
-      setIndexedDBCache("swc_products_catalog_cache_v3", nextAllProducts);
-    } catch {}
-
     if (isSupabaseConnected) {
-      const success = await deleteSupabaseProduct(id);
-      if (!success) {
-        throw new Error("Failed to delete product from Supabase.");
+      const deleteResult = await deleteSupabaseProduct(id);
+      if (!deleteResult.success) {
+        throw new Error(deleteResult.error || "Failed to delete product from Supabase database.");
       }
-      if (updatedGroup.length > 0) {
-        await upsertMultipleSupabaseProducts(updatedGroup);
-      }
-      fetchSupabaseProducts().then(async (dbProducts) => {
-        if (dbProducts !== null) {
-          setProducts(dbProducts);
-          try {
-            await setIndexedDBCache("swc_products_catalog_cache_v3", dbProducts);
-          } catch {}
+
+      const reorderedItems = updatedGroup.filter(
+        item => prevOrderById.get(item.id) !== item.sortOrder
+      );
+      if (reorderedItems.length > 0) {
+        const reorderResult = await upsertMultipleSupabaseProducts(reorderedItems);
+        if (!reorderResult.success) {
+          console.warn("Product deleted, but failed to update sort order for remaining items:", reorderResult.error);
         }
-      });
+      }
     }
+
+    setProducts(nextAllProducts);
+    await persistCache(nextAllProducts);
   };
 
   return (
