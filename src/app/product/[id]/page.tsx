@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, use } from "react";
+import { useState, useEffect, use } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { 
   Heart, 
@@ -24,6 +25,8 @@ import { useProducts } from "../../../context/ProductsContext";
 import { useWishlist } from "../../../context/WishlistContext";
 import { getActiveDiscount } from "../../../utils/discount";
 import CountdownTimer from "../../../components/CountdownTimer";
+import HoverPrefetchLink from "../../../components/HoverPrefetchLink";
+import ProductDetailLoading from "./loading";
 
 interface ProductPageProps {
   params: Promise<{ id: string }>;
@@ -31,10 +34,16 @@ interface ProductPageProps {
 
 export default function ProductDetailPage({ params }: ProductPageProps) {
   const { id: rawId } = use(params);
+  const router = useRouter();
   const { products, isLoading } = useProducts();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string>("");
+
+  // Warm up /checkout route right away so clicking "Order Now" is instant
+  useEffect(() => {
+    router.prefetch("/checkout");
+  }, [router]);
 
   // Decode URI component so spaces/special characters match correctly
   const decodedId = decodeURIComponent(rawId).trim();
@@ -55,12 +64,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
       : "";
 
   if (isLoading) {
-    return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center space-y-4">
-        <div className="w-12 h-12 rounded-full border-t-2 border-r-2 border-gold-500 animate-spin" />
-        <p className="text-gray-400 text-xs tracking-widest uppercase">Loading Timepiece...</p>
-      </div>
-    );
+    return <ProductDetailLoading />;
   }
 
   if (!product) {
@@ -550,7 +554,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                     <Heart className={`w-3.5 h-3.5 ${relFavorite ? "fill-gold-500" : ""}`} />
                   </button>
 
-                  <Link href={`/product/${relProduct.id}`} className="relative h-60 w-full overflow-hidden bg-black flex items-center justify-center border-b border-gold-500/10">
+                  <HoverPrefetchLink href={`/product/${encodeURIComponent(relProduct.id)}`} className="relative h-60 w-full overflow-hidden bg-black flex items-center justify-center border-b border-gold-500/10">
                     <Image 
                       src={relProduct.image}
                       alt={relProduct.name}
@@ -565,7 +569,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                         Details
                       </div>
                     </div>
-                  </Link>
+                  </HoverPrefetchLink>
 
                   <div className="p-5 space-y-3 flex flex-col justify-between flex-grow">
                     <div className="space-y-1">
@@ -584,13 +588,13 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                       </div>
                     </div>
 
-                    <Link 
-                      href={`/product/${relProduct.id}`}
+                    <HoverPrefetchLink 
+                      href={`/product/${encodeURIComponent(relProduct.id)}`}
                       className="text-[10px] font-extrabold text-gray-400 group-hover:text-gold-400 transition-all uppercase tracking-widest flex items-center gap-1 pt-2 border-t border-gray-900"
                     >
                       View Timepiece
                       <ArrowRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
-                    </Link>
+                    </HoverPrefetchLink>
                   </div>
 
                 </div>

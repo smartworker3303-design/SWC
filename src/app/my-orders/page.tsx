@@ -132,9 +132,17 @@ export default function MyOrdersPage() {
                       </div>
                     ))}
                   </div>
-                  <div className="mt-4 pt-3 border-t border-gray-900 flex justify-between items-center">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Total Amount</span>
-                    <span className="text-lg font-serif font-bold text-gold-400">Rs. {order.total_amount.toLocaleString()}</span>
+                  <div className="mt-4 pt-3 border-t border-gray-900 space-y-1.5">
+                    {typeof order.delivery_fee === "number" && order.delivery_fee > 0 && (
+                      <div className="flex justify-between items-center text-xs text-gray-400">
+                        <span>Delivery Charges</span>
+                        <span className="font-mono text-gray-200">Rs. {order.delivery_fee.toLocaleString()}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Total Amount</span>
+                      <span className="text-lg font-serif font-bold text-gold-400">Rs. {order.total_amount.toLocaleString()}</span>
+                    </div>
                   </div>
                 </div>
 

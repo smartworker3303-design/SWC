@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Outfit, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { WishlistProvider } from "../context/WishlistContext";
@@ -7,6 +8,8 @@ import { AuthProvider } from "../context/AuthContext";
 import { OrdersProvider } from "../context/OrdersContext";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import BackgroundVideo from "../components/BackgroundVideo";
+import NavigationProgress from "../components/NavigationProgress";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -88,17 +91,11 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased bg-luxury-black text-white flex flex-col min-h-screen relative">
-        {/* Fixed Full-Page Background Video */}
-        <video 
-          autoPlay 
-          loop 
-          muted 
-          playsInline
-          poster="/images/hero_luxury_watch.png"
-          className="fixed inset-0 w-full h-full object-cover z-0 opacity-40 pointer-events-none"
-        >
-          <source src="/videos/watch-bg.mp4" type="video/mp4" />
-        </video>
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
+        {/* Fixed Full-Page Background (Instant static backdrop + idle-deferred video) */}
+        <BackgroundVideo />
         <div className="relative z-10 flex flex-col min-h-screen">
           <AuthProvider>
             <ProductsProvider>

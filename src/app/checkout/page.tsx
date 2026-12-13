@@ -29,6 +29,7 @@ import { useOrders } from "../../context/OrdersContext";
 import { useAuth } from "../../context/AuthContext";
 import { Order, OrderItem, ShippingDetails } from "../../supabase";
 import { getActiveDiscount } from "../../utils/discount";
+import CheckoutLoading from "./loading";
 
 const PAKISTAN_CITIES = [
   "Karachi",
@@ -139,9 +140,9 @@ function CheckoutContent() {
   }, [product, initialColor]);
 
   // Calculate pricing
-  const unitPrice = product ? product.price : 0;
+  const unitPrice = product ? getActiveDiscount(product).price : 0;
   const subtotal = unitPrice * quantity;
-  const deliveryFee = 0; // Free delivery nationwide
+  const deliveryFee = 300; // Standard Rs. 300 delivery charge across Pakistan
   const discountAmount = appliedDiscount ? appliedDiscount.amount : 0;
   const totalAmount = Math.max(0, subtotal + deliveryFee - discountAmount);
 
@@ -232,7 +233,7 @@ function CheckoutContent() {
     const orderItem: OrderItem = {
       product_id: product.id,
       name: product.name,
-      price: product.price,
+      price: unitPrice,
       quantity,
       color: selectedColor || undefined,
       image: product.image,
@@ -271,12 +272,7 @@ function CheckoutContent() {
   };
 
   if (isProductsLoading) {
-    return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center space-y-4">
-        <div className="w-12 h-12 rounded-full border-t-2 border-r-2 border-gold-500 animate-spin" />
-        <p className="text-gray-400 text-xs tracking-widest uppercase">Loading Checkout...</p>
-      </div>
-    );
+    return <CheckoutLoading />;
   }
 
   // =========================================================================
@@ -285,12 +281,14 @@ function CheckoutContent() {
   if (completedOrder) {
     const item = completedOrder.items[0];
     const details = completedOrder.shipping_details;
+    const orderDeliveryFee = completedOrder.delivery_fee ?? 300;
     const whatsappMsg = encodeURIComponent(
       `*Saleem Watch Center - Order Confirmation*\n\n` +
       `*Order ID:* ${completedOrder.id}\n` +
       `*Item:* ${item?.name} (ID: ${item?.product_id})\n` +
       (item?.color ? `*Colour:* ${item.color}\n` : "") +
       `*Quantity:* ${item?.quantity}\n` +
+      `*Delivery Charges:* Rs. ${orderDeliveryFee.toLocaleString()}\n` +
       `*Total Amount:* Rs. ${completedOrder.total_amount.toLocaleString()}\n` +
       `*Payment:* Cash on Delivery (COD)\n\n` +
       `*Customer:* ${details?.recipient_name || completedOrder.customer_name}\n` +
@@ -387,12 +385,20 @@ function CheckoutContent() {
           </div>
 
           {/* Payment & Amount */}
-          <div className="bg-black/50 p-4 rounded border border-gold-500/10 flex justify-between items-center text-xs">
-            <div>
-              <span className="text-gray-400">Payment Mode:</span>
-              <span className="ml-2 font-bold text-gold-300 uppercase tracking-wider">Cash on Delivery (COD)</span>
+          <div className="bg-black/50 p-4 rounded border border-gold-500/10 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 text-xs">
+            <div className="space-y-1">
+              <div>
+                <span className="text-gray-400">Payment Mode:</span>
+                <span className="ml-2 font-bold text-gold-300 uppercase tracking-wider">
+                  {completedOrder.payment_method === "bank_transfer" ? "Online Bank Transfer" : "Cash on Delivery (COD)"}
+                </span>
+              </div>
+              <div>
+                <span className="text-gray-400">Delivery Charges:</span>
+                <span className="ml-2 font-mono font-semibold text-white">Rs. {orderDeliveryFee.toLocaleString()}</span>
+              </div>
             </div>
-            <div className="text-right">
+            <div className="sm:text-right">
               <span className="text-gray-400 block text-[10px]">Total Payable</span>
               <span className="font-serif text-lg font-bold text-gold-400">Rs. {completedOrder.total_amount.toLocaleString()}</span>
             </div>
@@ -912,8 +918,8 @@ function CheckoutContent() {
                 <span className="font-mono text-white">Rs. {subtotal.toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-gray-400">
-                <span>Delivery</span>
-                <span className="text-green-400 font-bold uppercase text-[11px]">Free Nationwide</span>
+                <span>Delivery Charges</span>
+                <span className="font-mono text-white font-semibold">Rs. {deliveryFee.toLocaleString()}</span>
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-gold-400">
@@ -984,12 +990,7 @@ function CheckoutContent() {
 
 export default function CheckoutPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-[70vh] flex flex-col items-center justify-center space-y-4">
-        <div className="w-12 h-12 rounded-full border-t-2 border-r-2 border-gold-500 animate-spin" />
-        <p className="text-gray-400 text-xs tracking-widest uppercase">Loading Checkout...</p>
-      </div>
-    }>
+    <Suspense fallback={<CheckoutLoading />}>
       <CheckoutContent />
     </Suspense>
   );

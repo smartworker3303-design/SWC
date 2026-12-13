@@ -1943,7 +1943,12 @@ export default function AdminPanelPage() {
                             Client Identifier: {order.user_id}
                           </span>
 
-                          <div className="flex items-baseline gap-3">
+                          <div className="flex flex-wrap items-baseline gap-3">
+                            {typeof order.delivery_fee === "number" && order.delivery_fee > 0 && (
+                              <span className="text-gray-400 text-[11px] font-mono">
+                                Delivery: Rs. {order.delivery_fee.toLocaleString()}
+                              </span>
+                            )}
                             <span className="text-gray-400 uppercase text-[10px] tracking-wider">Total Payable:</span>
                             <span className="font-serif text-lg font-extrabold text-gold-400">
                               Rs. {order.total_amount.toLocaleString()}

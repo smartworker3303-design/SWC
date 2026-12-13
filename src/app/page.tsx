@@ -21,6 +21,7 @@ import { useProducts } from "../context/ProductsContext";
 import { useWishlist } from "../context/WishlistContext";
 import MouseTrail from "../components/MouseTrail";
 import ProductCardSkeleton from "../components/ProductCardSkeleton";
+import HoverPrefetchLink from "../components/HoverPrefetchLink";
 import { getActiveDiscount } from "../utils/discount";
 import CountdownTimer from "../components/CountdownTimer";
 
@@ -273,7 +274,7 @@ export default function Home() {
                 </button>
 
                 {/* Product Image Container */}
-                <Link href={`/product/${product.id}`} className="relative h-72 w-full overflow-hidden bg-black flex items-center justify-center border-b border-gold-500/10">
+                <HoverPrefetchLink href={`/product/${encodeURIComponent(product.id)}`} className="relative h-72 w-full overflow-hidden bg-black flex items-center justify-center border-b border-gold-500/10">
                   <Image 
                     src={product.image}
                     alt={product.name}
@@ -290,7 +291,7 @@ export default function Home() {
                       Explore Details
                     </div>
                   </div>
-                </Link>
+                </HoverPrefetchLink>
 
                 {/* Product Metadata */}
                 <div className="p-6 flex flex-col flex-grow justify-between space-y-4 text-left">
@@ -299,11 +300,11 @@ export default function Home() {
                       <span>Men&apos;s Hand Watch</span>
                       {product.brand && <span className="text-gray-400 font-medium">{product.brand}</span>}
                     </div>
-                    <Link href={`/product/${product.id}`}>
+                    <HoverPrefetchLink href={`/product/${encodeURIComponent(product.id)}`}>
                       <h3 className="font-serif text-lg font-bold group-hover:text-gold-400 transition-colors text-white">
                         {product.name}
                       </h3>
-                    </Link>
+                    </HoverPrefetchLink>
                   </div>
 
                   {/* Rating Reviews */}
@@ -346,12 +347,12 @@ export default function Home() {
                       </div>
                     </div>
                     
-                    <Link 
-                      href={`/product/${product.id}`}
+                    <HoverPrefetchLink 
+                      href={`/product/${encodeURIComponent(product.id)}`}
                       className="p-2.5 rounded-none border border-gold-500/30 text-gold-400 group-hover:bg-gold-500 group-hover:text-black transition-all"
                     >
                       <ArrowRight className="w-4 h-4" />
-                    </Link>
+                    </HoverPrefetchLink>
                   </div>
                 </div>
 

@@ -19,6 +19,7 @@ import { useWishlist } from "../../context/WishlistContext";
 import { getActiveDiscount } from "../../utils/discount";
 import CountdownTimer from "../../components/CountdownTimer";
 import ProductCardSkeleton from "../../components/ProductCardSkeleton";
+import HoverPrefetchLink from "../../components/HoverPrefetchLink";
 
 const CARD_DIRECTIONS = ["card-animate-left", "card-animate-right", "card-animate-top"] as const;
 
@@ -301,7 +302,7 @@ function HandWatchContent() {
               </button>
 
               {/* Product Image Link */}
-              <Link href={`/product/${product.id}`} className="relative h-72 w-full overflow-hidden bg-black flex items-center justify-center border-b border-gold-500/10">
+              <HoverPrefetchLink href={`/product/${encodeURIComponent(product.id)}`} className="relative h-72 w-full overflow-hidden bg-black flex items-center justify-center border-b border-gold-500/10">
                 <Image 
                   src={product.image}
                   alt={product.name}
@@ -316,7 +317,7 @@ function HandWatchContent() {
                     Explore Details
                   </div>
                 </div>
-              </Link>
+              </HoverPrefetchLink>
 
               {/* Product Metadata */}
               <div className="p-6 flex flex-col flex-grow justify-between space-y-4">
@@ -324,11 +325,11 @@ function HandWatchContent() {
                   <p className="text-[10px] text-gold-400 uppercase tracking-widest font-bold">
                     Executive Wristwatch
                   </p>
-                  <Link href={`/product/${product.id}`}>
+                  <HoverPrefetchLink href={`/product/${encodeURIComponent(product.id)}`}>
                     <h3 className="font-serif text-lg font-bold group-hover:text-gold-400 transition-colors text-white">
                       {product.name}
                     </h3>
-                  </Link>
+                  </HoverPrefetchLink>
                 </div>
 
                 {/* Rating */}
@@ -371,12 +372,12 @@ function HandWatchContent() {
                     </div>
                   </div>
                   
-                  <Link 
-                    href={`/product/${product.id}`}
+                  <HoverPrefetchLink 
+                    href={`/product/${encodeURIComponent(product.id)}`}
                     className="p-2.5 rounded-none border border-gold-500/30 text-gold-400 group-hover:bg-gold-500 group-hover:text-black transition-all"
                   >
                     <ArrowRight className="w-4 h-4" />
-                  </Link>
+                  </HoverPrefetchLink>
                 </div>
               </div>
 
